@@ -1,4 +1,20 @@
+# Environnement virtuel
 .venv/
+venv/
+env/
+
+# Caches Python
 __pycache__/
-*.pkl
-*.so*
+*.py[cod]
+*$py.class
+
+# Fichiers de données volumineux (optionnel si tu veux les garder en local)
+# data/*.csv
+
+# Modèles sauvegardés (si tu veux que les autres les ré-entraînent)
+model.pkl
+
+# IDE et OS
+.vscode/
+.idea/
+.DS_Store

@@ -6,13 +6,17 @@ import geopandas as gpd
 from sklearn.preprocessing import LabelEncoder
 import warnings
 
-# Configuration globale
+# Configuration globale pour ignorer les alertes de dépréciation et définir le style visuel
 warnings.filterwarnings('ignore')
 sns.set(style="whitegrid")
 
 # --- 1. INSPECTION ET STATISTIQUES ---
 
 def inspect_data(df):
+    """
+    Réalise un diagnostic technique du DataFrame : 
+    dimensions, types de données et détection des valeurs manquantes.
+    """
     print("--- Inspection Initiale ---")
     print(f"Structure : {df.shape}")
     print("\nTypes :\n", df.dtypes)
@@ -20,8 +24,12 @@ def inspect_data(df):
     print("-" * 30)
 
 def generate_stats_tables(df):
+    """
+    Génère des statistiques descriptives (moyenne, écart-type, quartiles) 
+    pour les colonnes numériques et compte les modalités des variables textuelles.
+    """
     print("--- Synthèse Statistique ---")
-    print(df.describe().T) # [cite: 85]
+    print(df.describe().T)
     cat_stats = pd.DataFrame({
         'Variable': ['Area', 'Item'],
         'Nombre d\'unités uniques': [df['Area'].nunique(), df['Item'].nunique()]
@@ -32,18 +40,28 @@ def generate_stats_tables(df):
 # --- 2. DISTRIBUTIONS ET CORRÉLATIONS ---
 
 def plot_distribution_histograms(df):
-    """Histogrammes des variables numériques (Exclut Item)."""
+    """
+    Affiche la distribution de chaque variable numérique sous forme d'histogramme 
+    avec une courbe de densité (KDE) pour identifier les asymétries ou les valeurs aberrantes.
+    """
     cols = ['avg_temp', 'Year', 'hg/ha_yield', 'average_rain_fall_mm_per_year', 'pesticides_tonnes']
     fig, axes = plt.subplots(nrows=3, ncols=2, figsize=(15, 12))
     axes = axes.flatten()
     for i, col in enumerate(cols):
         sns.histplot(df[col], kde=True, ax=axes[i], color='teal')
         axes[i].set_title(f"Distribution : {col}")
-    if len(axes) > len(cols): fig.delaxes(axes[-1])
+    if len(axes) > len(cols): fig.delaxes(axes[-1]) # Supprime le dernier graphique vide
     plt.tight_layout()
     plt.show()
 
+
+
 def plot_correlation_heatmap(df):
+    """
+    Calcule et affiche la matrice de corrélation de Pearson.
+    Les variables textuelles sont encodées numériquement pour être incluses dans le calcul.
+    Une valeur proche de 1 indique une forte corrélation positive.
+    """
     df_encoded = df.copy()
     le = LabelEncoder()
     df_encoded['Area'] = le.fit_transform(df_encoded['Area'])
@@ -53,10 +71,15 @@ def plot_correlation_heatmap(df):
     plt.title("Matrice de Corrélation (Heatmap)") 
     plt.show()
 
+
+
 # --- 3. ANALYSES ENVIRONNEMENTALES (PAR CULTURE) ---
 
 def plot_environmental_analysis(df):
-    """Scatter plots Température/Rendement par culture sans titres individuels."""
+    """
+    Analyse l'impact de la température sur le rendement pour chaque type de culture.
+    Utilise des nuages de points (Scatter plots) pour visualiser les tendances thermiques.
+    """
     items = df['Item'].unique()
     ncols = 2
     nrows = int(np.ceil(len(items) / ncols))
@@ -67,16 +90,19 @@ def plot_environmental_analysis(df):
     for i, item in enumerate(items):
         item_data = df[df['Item'] == item]
         sns.scatterplot(data=item_data, x='avg_temp', y='hg/ha_yield', ax=axes[i], color='coral', alpha=0.5)
-        # Suppression des titres individuels pour éviter la superposition
         axes[i].set_xlabel(f"Température (°C) - {item}", fontsize=10)
         axes[i].set_ylabel("hg/ha", fontsize=9)
     
     for j in range(i + 1, len(axes)): fig.delaxes(axes[j])
-    plt.subplots_adjust(hspace=0.4, wspace=0.3) # Espace entre les lignes
+    plt.subplots_adjust(hspace=0.4, wspace=0.3)
     plt.suptitle("Impact de la Température par Culture", fontsize=16, y=0.92)
     plt.show()
 
 def plot_yield_per_item_boxplot(df):
+    """
+    Compare la dispersion et les médianes de rendement entre les différentes cultures.
+    Permet d'identifier rapidement les cultures les plus productives et les valeurs extrêmes.
+    """
     plt.figure(figsize=(14, 7))
     sns.boxplot(x='Item', y='hg/ha_yield', data=df, palette='Set2')
     plt.xticks(rotation=45, ha='right')
@@ -84,10 +110,15 @@ def plot_yield_per_item_boxplot(df):
     plt.tight_layout()
     plt.show()
 
-# --- 4. ANALYSE PAR GROUPES DE PAYS (CHUNKS) ---
+
+
+# --- 4. ANALYSE PAR GROUPES DE PAYS (SEGMENTATION) ---
 
 def segment_and_plot_countries(df, n_chunks=7):
-    """Affiche les 7 groupes de pays sur une seule page pour le rendement."""
+    """
+    Découpe la liste des pays en 7 groupes pour faciliter la lecture des graphiques.
+    Affiche le rendement moyen par pays et par culture pour chaque groupe.
+    """
     unique_areas = sorted(df['Area'].unique())
     area_chunks = np.array_split(unique_areas, n_chunks)
     
@@ -103,22 +134,21 @@ def segment_and_plot_countries(df, n_chunks=7):
     plt.show()
 
 def plot_rain_pesticide_impact(df, n_chunks=7):
-    """Analyse l'impact de la pluie et des pesticides par groupe de pays."""
+    """
+    Visualise les apports en pluie et l'utilisation des pesticides par pays.
+    Aide à comprendre les facteurs intensifs de production par zone géographique.
+    """
     unique_areas = sorted(df['Area'].unique())
     area_chunks = np.array_split(unique_areas, n_chunks)
     
     for i, chunk in enumerate(area_chunks):
-        # CORRECTION ICI : Ajout de numeric_only=True pour ignorer les colonnes de texte comme 'Item'
         chunk_df = df[df['Area'].isin(chunk)].groupby('Area').mean(numeric_only=True).reset_index()
-        
         fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(18, 6))
         
-        # Graphique Pluie
         sns.barplot(data=chunk_df, x='Area', y='average_rain_fall_mm_per_year', ax=ax1, palette="Blues_d")
         ax1.set_title(f"Groupe {i+1} : Pluie Moyenne (mm)")
         ax1.tick_params(axis='x', rotation=45)
         
-        # Graphique Pesticides
         sns.barplot(data=chunk_df, x='Area', y='pesticides_tonnes', ax=ax2, palette="Oranges_d")
         ax2.set_title(f"Groupe {i+1} : Pesticides (tonnes)")
         ax2.tick_params(axis='x', rotation=45)
@@ -127,6 +157,10 @@ def plot_rain_pesticide_impact(df, n_chunks=7):
         plt.show()
 
 def plot_world_map(df):
+    """
+    Génère une carte choroplèthe mondiale montrant le rendement moyen.
+    Utilise Geopandas pour lier les données de rendement aux frontières géographiques.
+    """
     world_url = "https://raw.githubusercontent.com/python-visualization/folium/master/examples/data/world-countries.json"
     try:
         world = gpd.read_file(world_url)
@@ -136,34 +170,38 @@ def plot_world_map(df):
         merged.plot(column='hg/ha_yield', ax=ax, cmap='YlGn', legend=True, missing_kwds={'color': 'lightgrey'})
         plt.title("Répartition mondiale des rendements (hg/ha)")
         plt.show()
-    except Exception as e: print(f"Erreur Carte : {e}")
+    except Exception as e: 
+        print(f"Erreur lors de la génération de la carte : {e}")
 
-# --- 5. MAIN ---
+# --- 5. POINT D'ENTRÉE DU SCRIPT ---
 
 def main():
+    """
+    Orchestre la séquence complète de l'analyse exploratoire.
+    """
     try:
         df = pd.read_csv('../data/yield_df.csv')
         if 'Unnamed: 0' in df.columns: df.drop('Unnamed: 0', axis=1, inplace=True)
     except FileNotFoundError:
-        print("Erreur : yield_df.csv introuvable.")
+        print("Erreur : Le fichier de données est introuvable.")
         return
 
-    # Séquence d'exécution
+    # Exécution méthodique de l'EDA
     inspect_data(df)
     generate_stats_tables(df)
-    plot_distribution_histograms(df) # 
+    plot_distribution_histograms(df)
     plot_correlation_heatmap(df)
     plot_world_map(df)
     plot_yield_per_item_boxplot(df)
     
-    # Analyses de segmentation (7 groupes)
+    # Analyses segmentées par groupes de pays
     segment_and_plot_countries(df)
     plot_rain_pesticide_impact(df)
     
-    # Analyse environnementale par culture
+    # Impact climatique
     plot_environmental_analysis(df)
     
-    print("\nAnalyse EDA complète terminée.")
+    print("\nAnalyse EDA complète terminée avec succès.")
 
 if __name__ == "__main__":
     main()
